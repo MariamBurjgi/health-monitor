@@ -72,43 +72,52 @@
 
     // 1. მონაცემების წამოღება და გრაფიკის დახატვა
     async function loadData() {
-        const response = await fetch('http://127.0.0.1:8000/metrics');
-        const json = await response.json();
-        const data = json.data;
+        try {
+            // 👇 აქ შევცვალეთ: სრული მისამართის ნაცვლად მხოლოდ /metrics
+            const response = await fetch('/metrics');
+            const json = await response.json();
+            const data = json.data;
 
-        // მონაცემების მომზადება გრაფიკისთვის
-        const labels = data.map(d => d.timestamp.slice(11, 16)); // მხოლოდ საათი
-        const heartRates = data.map(d => d.heart_rate);
-        const steps = data.map(d => d.steps);
+            // მონაცემების მომზადება გრაფიკისთვის
+            const labels = data.map(d => d.timestamp.slice(11, 16)); // მხოლოდ საათი
+            const heartRates = data.map(d => d.heart_rate);
+            const steps = data.map(d => d.steps);
 
-        myChart = new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: labels,
-                datasets: [
-                    {
-                        label: 'გულისცემა (BPM)',
-                        data: heartRates,
-                        borderColor: '#f87171',
-                        tension: 0.4
-                    },
-                    {
-                        label: 'ნაბიჯები',
-                        data: steps,
-                        borderColor: '#38bdf8',
-                        yAxisID: 'y1',
-                        tension: 0.4
-                    }
-                ]
-            },
-            options: {
-                responsive: true,
-                scales: {
-                    y: { beginAtZero: false },
-                    y1: { position: 'right', beginAtZero: true }
-                }
+            if (myChart) {
+                myChart.destroy();
             }
-        });
+
+            myChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'გულისცემა (BPM)',
+                            data: heartRates,
+                            borderColor: '#f87171',
+                            tension: 0.4
+                        },
+                        {
+                            label: 'ნაბიჯები',
+                            data: steps,
+                            borderColor: '#38bdf8',
+                            yAxisID: 'y1',
+                            tension: 0.4
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        y: { beginAtZero: false },
+                        y1: { position: 'right', beginAtZero: true }
+                    }
+                }
+            });
+        } catch (error) {
+            console.error("გრაფიკის ჩატვირთვის შეცდომა:", error);
+        }
     }
 
     // 2. AI ანალიზის გამოძახება
@@ -124,9 +133,15 @@
         resultArea.style.display = 'none';
 
         try {
-            const response = await fetch(`http://127.0.0.1:8000/analyze?language=${lang}`, {
+            // 👇 აქაც შევცვალეთ: მხოლოდ /analyze
+            const response = await fetch(`/analyze?language=${lang}`, {
                 method: 'POST'
             });
+            
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+
             const result = await response.json();
 
             // შედეგების გამოჩენა
@@ -137,7 +152,8 @@
 
             resultArea.style.display = 'block';
         } catch (error) {
-            alert("შეცდომა! სერვერი ჩართულია?");
+            alert("შეცდომა ანალიზის დროს! სერვერი მუშაობს?");
+            console.error(error);
         } finally {
             btn.disabled = false;
             loading.style.display = 'none';
