@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Health Monitor AI</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background-color: #0f172a; color: #e2e8f0; margin: 0; padding: 20px; }
+        .container { max-width: 1000px; margin: 0 auto; }
+        .card { background: #1e293b; border-radius: 15px; padding: 25px; margin-bottom: 20px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.5); }
+        h1 { color: #38bdf8; text-align: center; margin-bottom: 30px; }
+        h2 { color: #94a3b8; font-size: 1.2rem; margin-top: 0; }
+        
+        .controls { display: flex; gap: 15px; align-items: center; margin-bottom: 20px; }
+        select, button { padding: 12px 20px; border-radius: 8px; border: none; font-size: 1rem; cursor: pointer; }
+        select { background: #334155; color: white; }
+        button { background: #10b981; color: white; font-weight: bold; transition: 0.3s; flex-grow: 1; }
+        button:hover { background: #059669; }
+        button:disabled { background: #64748b; cursor: not-allowed; }
+
+        .analysis-box { background: #334155; padding: 20px; border-radius: 10px; border-left: 5px solid #10b981; line-height: 1.6; white-space: pre-wrap; }
+        .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-bottom: 20px; }
+        .stat-item { background: #0f172a; padding: 15px; border-radius: 8px; text-align: center; }
+        .stat-val { font-size: 1.5rem; font-weight: bold; color: #38bdf8; }
+        .loading { text-align: center; color: #94a3b8; display: none; }
+        
+        /* ანიმაცია */
+        @keyframes pulse { 0% { opacity: 0.5; } 50% { opacity: 1; } 100% { opacity: 0.5; } }
+        .thinking { animation: pulse 1.5s infinite; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>💓 Health Monitor Dashboard</h1>
+
+    <!-- გრაფიკის ნაწილი -->
+    <div class="card">
+        <h2>ბოლო 24 საათის მონაცემები</h2>
+        <canvas id="healthChart"></canvas>
+    </div>
+
+    <!-- მართვის პანელი -->
+    <div class="card">
+        <div class="controls">
+            <select id="languageSelect">
+                <option value="Georgian">ქართული 🇬🇪</option>
+                <option value="English">English 🇺🇸</option>
+                <option value="French">Français 🇫🇷</option>
+            </select>
+            <button onclick="analyzeData()" id="analyzeBtn">🤖 AI ანალიზის დაწყება</button>
+        </div>
+
+        <div id="loading" class="loading thinking">AI ამუშავებს მონაცემებს... გთხოვთ დაელოდოთ...</div>
+
+        <!-- შედეგების გამოჩენა -->
+        <div id="resultArea" style="display: none;">
+            <div class="stats-grid">
+                <div class="stat-item">საშუალო პულსი <div class="stat-val" id="avgHr">-</div></div>
+                <div class="stat-item">მაქს. პულსი <div class="stat-val" id="maxHr">-</div></div>
+                <div class="stat-item">ანომალია <div class="stat-val" id="anomaly" style="color: #f87171">-</div></div>
+            </div>
+            <div class="analysis-box" id="aiText"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const ctx = document.getElementById('healthChart').getContext('2d');
+    let myChart;
+
+    // 1. მონაცემების წამოღება და გრაფიკის დახატვა
+    async function loadData() {
+        const response = await fetch('http://127.0.0.1:8000/metrics');
+        const json = await response.json();
+        const data = json.data;
+
+        // მონაცემების მომზადება გრაფიკისთვის
+        const labels = data.map(d => d.timestamp.slice(11, 16)); // მხოლოდ საათი
+        const heartRates = data.map(d => d.heart_rate);
+        const steps = data.map(d => d.steps);
+
+        myChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'გულისცემა (BPM)',
+                        data: heartRates,
+                        borderColor: '#f87171',
+                        tension: 0.4
+                    },
+                    {
+                        label: 'ნაბიჯები',
+                        data: steps,
+                        borderColor: '#38bdf8',
+                        yAxisID: 'y1',
+                        tension: 0.4
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: { beginAtZero: false },
+                    y1: { position: 'right', beginAtZero: true }
+                }
+            }
+        });
+    }
+
+    // 2. AI ანალიზის გამოძახება
+    async function analyzeData() {
+        const lang = document.getElementById('languageSelect').value;
+        const btn = document.getElementById('analyzeBtn');
+        const loading = document.getElementById('loading');
+        const resultArea = document.getElementById('resultArea');
+
+        // ვიზუალური ეფექტები
+        btn.disabled = true;
+        loading.style.display = 'block';
+        resultArea.style.display = 'none';
+
+        try {
+            const response = await fetch(`http://127.0.0.1:8000/analyze?language=${lang}`, {
+                method: 'POST'
+            });
+            const result = await response.json();
+
+            // შედეგების გამოჩენა
+            document.getElementById('avgHr').innerText = result.statistics.average_heart_rate;
+            document.getElementById('maxHr').innerText = result.statistics.maximum_heart_rate;
+            document.getElementById('anomaly').innerText = result.statistics.anomaly_detected ? "ნაპოვნია!" : "არა";
+            document.getElementById('aiText').innerText = result.ai_analysis;
+
+            resultArea.style.display = 'block';
+        } catch (error) {
+            alert("შეცდომა! სერვერი ჩართულია?");
+        } finally {
+            btn.disabled = false;
+            loading.style.display = 'none';
+        }
+    }
+
+    // გვერდის ჩატვირთვისას
+    loadData();
+</script>
+
+</body>
+</html>
